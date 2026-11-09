@@ -419,6 +419,14 @@
         "mark": {
           "type": "string"
         },
+        "purpose": {
+          "enum": [
+            "main",
+            "bursting"
+          ],
+          "default": "main",
+          "description": "Peran tulangan; bursting hanya untuk tendon stressing."
+        },
         "shape": {
           "$ref": "#/$defs/ShapeRef"
         },
@@ -558,6 +566,10 @@
         "lap_mid_height": {
           "type": "number"
         },
+        "bend_inside_radius_db": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
         "lap_nesting": {
           "enum": [
             "inside_edge_bars",
@@ -596,6 +608,17 @@
         },
         "params": {
           "type": "object"
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "post_tensioning"
+            ]
+          },
+          "uniqueItems": true,
+          "default": [],
+          "description": "Fitur opsional elemen, termasuk tendon stressing."
         },
         "materials": {
           "$ref": "#/$defs/Materials"

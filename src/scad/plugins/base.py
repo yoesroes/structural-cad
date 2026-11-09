@@ -20,8 +20,88 @@ class ElementPlugin(ABC):
         """JSON Schema objek parameter (setara $defs di scad.schema.json)."""
 
     def default_params(self) -> dict[str, Any]:
-        """Nilai awal parameter yang valid; bukan rekomendasi desain."""
+        """Nilai awal teknis untuk membuat dokumen elemen valid."""
         raise NotImplementedError("Plugin harus menyediakan default_params()")
+
+    def allowed_shapes(self, features: set[str]) -> list[str]:
+        """Kode bentuk tulangan utama yang tersedia untuk fitur elemen."""
+        raise NotImplementedError("Plugin harus menyediakan allowed_shapes()")
+
+    def bursting_shapes(self) -> list[str]:
+        """Kode bentuk bursting steel yang dapat ditawarkan plugin."""
+        raise NotImplementedError("Plugin harus menyediakan bursting_shapes()")
+
+    def rebar_policy(self) -> dict[str, bool]:
+        """Kebijakan operasi tulangan; plugin wajib mengaktifkan eksplisit."""
+        return {"add": False, "delete": False, "edit": False}
+
+    def shape_catalog(self, features: set[str]) -> list[str]:
+        """Katalog bentuk utama dan bursting sesuai fitur elemen."""
+        catalog = list(self.allowed_shapes(features))
+        if "post_tensioning" in features:
+            for code in self.bursting_shapes():
+                if code not in catalog:
+                    catalog.append(code)
+        return catalog
+
+    def shape_definitions(self) -> dict[str, dict[str, Any]]:
+        """Definisi bentuk milik plugin, termasuk parameter builder."""
+        return {}
+
+    def shape_param_schema(self, shape_code: str) -> dict[str, Any]:
+        """JSON Schema shape_params yang diturunkan dari definisi bentuk plugin."""
+        shape = self.shape_definitions().get(shape_code)
+        if shape is None:
+            raise ValueError(f"Bentuk '{shape_code}' tidak tersedia pada plugin")
+        properties: dict[str, Any] = {}
+        for param in shape.get("params") or []:
+            name = param.get("name")
+            if not name:
+                continue
+            properties[str(name)] = {
+                "description": param.get("label", f"Parameter {name}"),
+                "oneOf": [
+                    {"type": "number"},
+                    {"type": "string", "pattern": "^="},
+                    {"type": "object"},
+                ],
+            }
+        return {"type": "object", "properties": properties, "additionalProperties": False}
+
+    def position_options(self) -> dict[str, Any]:
+        """Pilihan posisi generik berdasarkan faces plugin."""
+        return {
+            "faces": list(self.faces()),
+            "offset_types": ["clear", "center"],
+            "refs": ["concrete", "bar"],
+        }
+
+    def arrangement_options(self) -> list[dict[str, Any]]:
+        """Pola susunan generik yang tersedia untuk plugin."""
+        return [
+            {"mode": "single"},
+            {"mode": "group", "pattern": "polar", "by": "count"},
+            {"mode": "group", "pattern": "linear", "axis": "z", "by": "spacing"},
+        ]
+
+    def purposes(self) -> list[str]:
+        """Peran tulangan yang sah untuk plugin."""
+        purposes = ["main"]
+        if self.bursting_shapes():
+            purposes.append("bursting")
+        return purposes
+
+    def new_rebar_defaults(
+        self, shape_code: str, definition: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Buat item tulangan awal; plugin konkret wajib menentukan geometri."""
+        raise NotImplementedError("Plugin harus menyediakan new_rebar_defaults()")
+
+    def validate_rebar(
+        self, item: dict[str, Any], definition: dict[str, Any]
+    ) -> list[Issue]:
+        """Hook aturan khusus elemen; default tidak menambah issue."""
+        return []
 
     @abstractmethod
     def faces(self) -> list[str]:
